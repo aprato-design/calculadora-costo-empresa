@@ -4,6 +4,97 @@ import gspread
 from pathlib import Path
 from datetime import datetime
 
+# ─── Config ─────────────────────────────────────────────────────────────────
+
+st.set_page_config(page_title="Factor Costo Empresa", page_icon="📊", layout="wide")
+
+# ─── CSS ────────────────────────────────────────────────────────────────────
+
+st.markdown("""
+<style>
+/* ── MS Brand ──────────────────────────────────────────────────────────────── */
+:root {
+    --ms-green:        #33AD73;
+    --ms-green-dark:   #27945E;
+    --ms-green-light:  #E8F5E9;
+    --ms-dark:         #0F1923;
+    --ms-purple:       #7B1FA2;
+    --ms-purple-light: #F3E5F5;
+    --ms-amber:        #E65100;
+    --ms-amber-light:  #FFF8E1;
+    --ms-text:         #1A2332;
+    --ms-text-light:   #64748B;
+    --ms-border:       #E2E8F0;
+}
+
+/* ── Header ────────────────────────────────────────────────────────────────── */
+.ms-header {
+    background: var(--ms-dark);
+    border-radius: 10px;
+    padding: 14px 22px;
+    margin-bottom: 20px;
+}
+.ms-header-title {
+    color: white;
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 0 0 2px 0;
+}
+.ms-header-sub {
+    color: var(--ms-green);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* ── Section headers ───────────────────────────────────────────────────────── */
+.section-header {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ms-text-light);
+    border-left: 3px solid var(--ms-green);
+    padding-left: 8px;
+    margin: 18px 0 8px 0;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+/* ── Summary cards ─────────────────────────────────────────────────────────── */
+.summary-card {
+    background: white;
+    border: 1px solid var(--ms-border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 6px;
+}
+
+/* ── Metrics ───────────────────────────────────────────────────────────────── */
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
+    font-size: 0.68rem !important;
+    line-height: 1.3 !important;
+    color: var(--ms-text-light) !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.05em !important;
+}
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {
+    font-size: 1.05rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    color: var(--ms-text) !important;
+}
+[data-testid="stMetricDelta"], [data-testid="stMetricDelta"] * {
+    font-size: 0.75rem !important;
+}
+
+/* ── Tabs ──────────────────────────────────────────────────────────────────── */
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] {
+    color: var(--ms-green) !important;
+    border-bottom-color: var(--ms-green) !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 # ─── Constants ────────────────────────────────────────────────────────────────
 
 FIXED_FACTORS = {
@@ -173,16 +264,19 @@ def num_cop(v: float) -> str:
 
 # ─── App ──────────────────────────────────────────────────────────────────────
 
-st.set_page_config(page_title="Factor Costo Empresa", layout="wide")
-st.title("Factor Costo Empresa")
-st.caption("Vista de consulta — solo lectura")
+st.markdown("""
+<div class="ms-header">
+  <div class="ms-header-title">Factor Costo Empresa</div>
+  <div class="ms-header-sub">Vista de consulta &nbsp;·&nbsp; Making Sense</div>
+</div>
+""", unsafe_allow_html=True)
 
 tab_ar, tab_co = st.tabs(["Argentina — Factor", "Colombia — Factor"])
 
 
 # ── Tab AR Factor ─────────────────────────────────────────────────────────────
 with tab_ar:
-    st.subheader("Argentina — Factor acumulado")
+    st.markdown('<div class="section-header">Argentina — Factor acumulado</div>', unsafe_allow_html=True)
 
     df_ar = load_data_ar()
 
@@ -202,11 +296,12 @@ with tab_ar:
         result_ar = calculate_factor_ar(df_ar, sel_year_ar, sel_month_ar)
 
         if result_ar:
-            st.markdown(f"### Factor — Acumulado a {MESES[sel_month_ar]} {sel_year_ar}")
+            st.markdown('<div class="summary-card">', unsafe_allow_html=True)
+            st.markdown(f"**Factor — Acumulado a {MESES[sel_month_ar]} {sel_year_ar}**")
             st.metric("Factor Total", pct(result_ar['TOTAL']))
+            st.markdown('</div>', unsafe_allow_html=True)
 
-            st.divider()
-            st.markdown("#### Desglose")
+            st.markdown('<div class="section-header">Desglose</div>', unsafe_allow_html=True)
 
             componentes = ['SAC', 'Plus Vacacional', 'Plus Feriado',
                            'Prepaga', 'Conectividad', 'Cargas Sociales', 'TOTAL']
@@ -217,16 +312,14 @@ with tab_ar:
             })
             st.dataframe(df_desglose, use_container_width=True, hide_index=True)
 
-            st.divider()
-            st.markdown("#### Bases acumuladas del período")
+            st.markdown('<div class="section-header">Bases acumuladas del período</div>', unsafe_allow_html=True)
             b1, b2, b3, b4 = st.columns(4)
             b1.metric("Salarios Brutos",  num(result_ar['_total_salarios']))
             b2.metric("Prepaga",          num(result_ar['_total_prepaga']))
             b3.metric("Cargas Sociales",  num(result_ar['_total_cargas']))
             b4.metric("Conectividad",     num(result_ar['_total_conectividad']))
 
-            st.divider()
-            st.markdown("#### Datos mensuales cargados")
+            st.markdown('<div class="section-header">Datos mensuales cargados</div>', unsafe_allow_html=True)
             mask_show = (
                 ((df_ar['año'] == sel_year_ar) & (df_ar['mes'] <= sel_month_ar)) |
                 ((df_ar['año'] == sel_year_ar - 1) & (df_ar['mes'] == 12))
@@ -239,7 +332,7 @@ with tab_ar:
 
 # ── Tab CO Factor ─────────────────────────────────────────────────────────────
 with tab_co:
-    st.subheader("Colombia — Factor acumulado")
+    st.markdown('<div class="section-header">Colombia — Factor acumulado</div>', unsafe_allow_html=True)
     st.caption("Todos los montos en COP.")
 
     df_co = load_data_co()
@@ -273,10 +366,14 @@ with tab_co:
             cols = st.columns(len(result_co))
             for idx, (group, res) in enumerate(result_co.items()):
                 with cols[idx]:
-                    st.markdown(f"### {labels_co[group]}")
+                    st.markdown(f"""
+                    <div class="summary-card">
+                    <b>{labels_co[group]}</b>
+                    </div>
+                    """, unsafe_allow_html=True)
                     st.metric("Factor Total", pct(res['TOTAL']))
 
-                    st.markdown("**Desglose**")
+                    st.markdown('<div class="section-header">Desglose</div>', unsafe_allow_html=True)
                     df_desglose_co = pd.DataFrame({
                         'Componente': componentes_co,
                         'Porcentaje': [pct(res[c]) for c in componentes_co],
@@ -284,13 +381,12 @@ with tab_co:
                     })
                     st.dataframe(df_desglose_co, use_container_width=True, hide_index=True)
 
-                    st.markdown("**Bases acumuladas**")
+                    st.markdown('<div class="section-header">Bases acumuladas</div>', unsafe_allow_html=True)
                     st.metric("Salarios Brutos", num_cop(res['_total_salarios']))
                     st.metric("Prepaga",         num_cop(res['_total_prepaga']))
                     st.metric("Conectividad",    num_cop(res['_total_conectividad']))
 
-        st.divider()
-        st.markdown("#### Datos mensuales cargados")
+        st.markdown('<div class="section-header">Datos mensuales cargados</div>', unsafe_allow_html=True)
         mask_co_show = (df_co['año'] == sel_year_co) & (df_co['mes'] <= sel_month_co)
         df_co_show = df_co[mask_co_show].copy()
         df_co_show.insert(1, 'Mes', df_co_show['mes'].map(MESES))
