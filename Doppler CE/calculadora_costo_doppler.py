@@ -31,13 +31,13 @@ def _inject_css():
     <style>
     /* ── Doppler palette ── */
     :root {
-        --dp-green:       #33AD73;
-        --dp-green-dark:  #27945E;
-        --dp-green-light: #EAF7F1;
-        --dp-text:        #525845;
-        --dp-text-light:  #7A8070;
-        --dp-yellow:      #FFEEA7;
-        --dp-border:      #D8EDE5;
+        --dp-yellow:       #FFDD00;
+        --dp-yellow-dark:  #C8A500;
+        --dp-yellow-light: #FFFBDE;
+        --dp-text:         #525845;
+        --dp-text-light:   #7A8070;
+        --dp-border:       #F0E070;
+        --dp-text-on-yel:  #2C2500;
     }
 
     /* global text */
@@ -48,7 +48,7 @@ def _inject_css():
 
     /* top header bar */
     .dp-header {
-        background: linear-gradient(135deg, #33AD73 0%, #27945E 100%);
+        background: linear-gradient(135deg, #FFDD00 0%, #E5C000 100%);
         padding: 1.1rem 2rem;
         margin-bottom: 1.5rem;
         border-radius: 0 0 12px 12px;
@@ -59,26 +59,13 @@ def _inject_css():
     .dp-logo {
         font-size: 1.4rem;
         font-weight: 900;
-        color: white;
+        color: var(--dp-text-on-yel);
         letter-spacing: -0.03em;
         text-transform: uppercase;
     }
-    .dp-logo span { opacity: 0.7; font-weight: 400; font-size: 0.7rem;
+    .dp-logo span { opacity: 0.6; font-weight: 400; font-size: 0.7rem;
                     letter-spacing: 0.12em; margin-left: 0.6rem; vertical-align: middle; }
-    .dp-header-right { color: rgba(255,255,255,0.85); font-size: 0.85rem; }
-
-    /* period pill */
-    .dp-pill {
-        display: inline-block;
-        background: var(--dp-green-light);
-        border: 1px solid var(--dp-border);
-        border-radius: 999px;
-        padding: 0.35rem 1rem;
-        font-size: 0.8rem;
-        color: var(--dp-green-dark);
-        font-weight: 600;
-        margin-bottom: 1.2rem;
-    }
+    .dp-header-right { color: rgba(44,37,0,0.7); font-size: 0.85rem; }
 
     /* variables chips row */
     .dp-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
@@ -90,13 +77,13 @@ def _inject_css():
         font-size: 0.78rem;
         color: var(--dp-text);
     }
-    .dp-chip b { color: var(--dp-green-dark); }
+    .dp-chip b { color: var(--dp-yellow-dark); }
 
     /* result card */
     .dp-result {
-        background: linear-gradient(135deg, #EAF7F1 0%, #D4F0E3 100%);
+        background: linear-gradient(135deg, #FFFBDE 0%, #FFF5A0 100%);
         border: 1.5px solid var(--dp-border);
-        border-left: 5px solid var(--dp-green);
+        border-left: 5px solid var(--dp-yellow-dark);
         border-radius: 12px;
         padding: 1.5rem 2rem;
         margin-top: 1rem;
@@ -106,21 +93,21 @@ def _inject_css():
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        color: var(--dp-green-dark);
+        color: var(--dp-yellow-dark);
         margin-bottom: 0.3rem;
     }
     .dp-result-value {
         font-size: 2.6rem;
         font-weight: 800;
-        color: var(--dp-green-dark);
+        color: var(--dp-text-on-yel);
         line-height: 1;
     }
 
     /* selectbox & number input focus */
     [data-testid="stSelectbox"] [data-baseweb="select"] > div:first-child:focus-within,
     [data-testid="stNumberInput"] input:focus {
-        border-color: var(--dp-green) !important;
-        box-shadow: 0 0 0 2px rgba(51,173,115,0.2) !important;
+        border-color: var(--dp-yellow-dark) !important;
+        box-shadow: 0 0 0 2px rgba(200,165,0,0.2) !important;
     }
 
     /* expander */
@@ -130,17 +117,10 @@ def _inject_css():
         overflow: hidden;
     }
     [data-testid="stExpander"] summary {
-        color: var(--dp-green-dark) !important;
+        color: var(--dp-yellow-dark) !important;
         font-weight: 600 !important;
     }
-    [data-testid="stExpander"] summary:hover { background: var(--dp-green-light) !important; }
-
-    /* warning */
-    [data-testid="stAlert"] {
-        background: var(--dp-yellow) !important;
-        border-left: 4px solid #D4A017 !important;
-        color: var(--dp-text) !important;
-    }
+    [data-testid="stExpander"] summary:hover { background: var(--dp-yellow-light) !important; }
 
     /* divider */
     hr { border-color: var(--dp-border) !important; margin: 1.2rem 0 !important; }
@@ -301,7 +281,9 @@ def calcular_costo(agreement, location, salario, bill, fx_mx_manual, v):
             return (salario * 2 * FACTOR_MEXICO) / fx_mx
 
     if agreement == 'Pasante':
-        return salario * FACTOR_PASANTE
+        if not fx_ars:
+            return None
+        return (salario * FACTOR_PASANTE) / fx_ars
 
     if agreement == 'Contractor':
         return bill * FACTOR_CONTRACTOR
@@ -351,9 +333,10 @@ def _show_detail(agreement, location, salario, bill, fx_mx_manual, v, costo):
 
     elif agreement == 'Pasante':
         rows = [
-            ('Salario bruto', f'USD {salario:,.2f}'),
+            ('Salario bruto', f'ARS {salario:,.2f}'),
             ('Factor de costo (fijo)', f'{FACTOR_PASANTE:.4f}'),
-            ('Fórmula', f'{salario:,.2f} × {FACTOR_PASANTE:.4f} = **USD {costo:,.2f}**'),
+            ('FX ARS OF', f'${v["FX_ARS_OF"]:,.0f}'),
+            ('Fórmula', f'({salario:,.2f} × {FACTOR_PASANTE:.4f}) / {v["FX_ARS_OF"]:,.0f} = **USD {costo:,.2f}**'),
         ]
 
     elif agreement == 'Contractor':
@@ -441,8 +424,8 @@ def main():
 
     elif agreement == 'Pasante':
         salario = st.number_input(
-            'Salario bruto mensual (USD)', min_value=0.0, value=0.0,
-            step=100.0, format='%.2f')
+            'Salario bruto mensual (ARS)', min_value=0.0, value=0.0,
+            step=10_000.0, format='%.2f')
 
     elif agreement == 'Empleado' and location == 'Colombia':
         salario = st.number_input(
