@@ -392,8 +392,28 @@ def _extract_osde_obligatorios_total(pdf_file, fallback_text: str) -> float:
     return _find_last_importe(fallback_text)
 
 
+def _sum_sancor_items(text: str) -> float:
+    """
+    Fallback: algunas facturas de Sancor omiten la fila 'Subtotal' (bug del emisor).
+    Suma las filas de detalle (cantidad + descripción + monto, con '-' final si es
+    una bonificación/descuento) tal como aparecen en la tabla de la factura.
+    """
+    total = 0.0
+    found_any = False
+    for line in text.split('\n'):
+        m = re.match(r'^\d+\s+.+\s([\d]{1,3}(?:\.\d{3})*,\d{2})(-)?\s*$', line.strip())
+        if m:
+            try:
+                val = parse_ar_amount(m.group(1))
+            except ValueError:
+                continue
+            found_any = True
+            total += -val if m.group(2) == '-' else val
+    return total if found_any else 0.0
+
+
 def parse_sancor(files: list) -> list:
-    """Toma la línea 'Subtotal' (excluye impuestos)."""
+    """Toma la línea 'Subtotal' (excluye impuestos); si la factura no la incluye, suma los ítems de detalle."""
     results = []
     for f in files:
         text = extract_text(f)
@@ -401,7 +421,10 @@ def parse_sancor(files: list) -> list:
             r'Subtotal[:\s]+([\d.,]+)',
             r'SUB\s*TOTAL[:\s]+([\d.,]+)',
         ])
-        warning = 'No se encontró "Subtotal". Corregí el monto.' if amount == 0 else ''
+        if amount == 0:
+            amount = _sum_sancor_items(text)
+
+        warning = 'No se encontró "Subtotal" ni ítems de detalle. Corregí el monto.' if amount == 0 else ''
         results.append(_file_result(f.name, 'Factura', amount, warning))
 
     return results
