@@ -257,6 +257,48 @@ def _to_num(val):
         return None
 
 
+def _resumen_excel(num_rows, var_vals, cols, incluye_hod):
+    """Arma el .xlsx del resumen de CE mensual con valores numéricos y formato."""
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Resumen CE'
+    ws.append(['Área'] + cols + ['Total'])
+    for lbl, vals, tot in num_rows:
+        ws.append([lbl] + [round(v, 2) for v in vals] + [round(tot, 2)])
+    ws.append(['Var % vs mes anterior'] + var_vals + [None])
+
+    head_fill = PatternFill('solid', fgColor='FFDD00')
+    for c in ws[1]:
+        c.font = Font(bold=True)
+        c.fill = head_fill
+        c.alignment = Alignment(horizontal='center')
+    last_num = 1 + len(num_rows)
+    for row in ws.iter_rows(min_row=2, max_row=last_num, min_col=2):
+        for c in row:
+            c.number_format = '"$"#,##0'
+    for c in ws[last_num + 1][1:]:
+        c.number_format = '+0.0%;-0.0%;0.0%'
+        c.font = Font(italic=True)
+    if num_rows and num_rows[-1][0] == 'TOTAL':
+        for c in ws[last_num]:
+            c.font = Font(bold=True)
+    ws.column_dimensions['A'].width = 26
+    for i in range(2, len(cols) + 3):
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = 12
+    ws.cell(last_num + 3, 1).value = (
+        'CE en USD. Incluye HoD y Board.' if incluye_hod
+        else 'CE en USD. No incluye HoD.')
+    ws.cell(last_num + 3, 1).font = Font(italic=True, color='7A8070')
+
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def show_resumen_ce(dashboard_key, depts, filtered, sorted_periods, periods_seen,
                     incluye_hod=False):
     """Evolución mensual del CE (USD) de las áreas del tablero, mes a mes."""
@@ -267,30 +309,34 @@ def show_resumen_ce(dashboard_key, depts, filtered, sorted_periods, periods_seen
         if p in short and d in totals and ce is not None:
             totals[d][p] += ce
 
-    fmt = lambda v: f'${v:,.0f}'
-    table = []
+    # Tabla numérica (se usa para el Excel) y su versión formateada para pantalla.
+    num_rows = []  # (etiqueta, [valores por mes], total)
     for d in depts:
-        row = {'Área': d.replace('Doppler - ', '')}
-        row.update({short[p]: fmt(totals[d][p]) for p in sorted_periods})
-        row['Total'] = fmt(sum(totals[d].values()))
-        table.append(row)
-
+        vals = [totals[d][p] for p in sorted_periods]
+        num_rows.append((d.replace('Doppler - ', ''), vals, sum(vals)))
     month_tot = [sum(totals[d][p] for d in depts) for p in sorted_periods]
     if len(depts) > 1:
-        row = {'Área': 'TOTAL'}
-        row.update({short[p]: fmt(v) for p, v in zip(sorted_periods, month_tot)})
-        row['Total'] = fmt(sum(month_tot))
-        table.append(row)
+        num_rows.append(('TOTAL', month_tot, sum(month_tot)))
+    var_vals = [(month_tot[i] / month_tot[i - 1] - 1) if i and month_tot[i - 1] else None
+                for i in range(len(sorted_periods))]
 
-    var = {'Área': 'Var % vs mes anterior'}
-    for i, p in enumerate(sorted_periods):
-        prev = month_tot[i - 1] if i else 0
-        var[short[p]] = f'{month_tot[i] / prev - 1:+.1%}' if prev else ''
-    var['Total'] = ''
-    table.append(var)
+    cols = [short[p] for p in sorted_periods]
+    fmt = lambda v: f'${v:,.0f}'
+    table = [{'Área': lbl, **{c: fmt(v) for c, v in zip(cols, vals)}, 'Total': fmt(tot)}
+             for lbl, vals, tot in num_rows]
+    table.append({'Área': 'Var % vs mes anterior',
+                  **{c: (f'{v:+.1%}' if v is not None else '') for c, v in zip(cols, var_vals)},
+                  'Total': ''})
 
     st.markdown('#### Evolución costo empresa (USD)')
     st.dataframe(pd.DataFrame(table), hide_index=True, use_container_width=True)
+    st.download_button(
+        '⬇️ Descargar Excel',
+        data=_resumen_excel(num_rows, var_vals, cols, incluye_hod),
+        file_name=f'Resumen_CE_{dashboard_key.replace("+", "_")}.xlsx',
+        mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        key=f'dl_resumen_{dashboard_key}',
+    )
     if incluye_hod:
         st.caption('Suma mensual de la columna CE por departamento (incluye HoD y Board).')
     else:
