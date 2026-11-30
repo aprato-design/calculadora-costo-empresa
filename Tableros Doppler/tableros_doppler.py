@@ -36,6 +36,15 @@ DASHBOARDS = {
         'label': 'Marketing & Sales',
         'depts': ['Doppler - Marketing & Sales'],
     },
+    # Vista solo-resumen de toda la compañía (incluye Board y HoD). Acceso explícito
+    # en "Accesos Tableros" con tablero = Resumen.
+    'Resumen': {
+        'label': 'Resumen Doppler',
+        'depts': ['Doppler - Board', 'Doppler - Customer Experience',
+                  'Doppler - Marketing & Sales', 'Doppler - Product',
+                  'Doppler - Technology'],
+        'resumen_only': True,
+    },
 }
 
 # Column indices in "Compensaciones - Sueldos Doppler" (0-based)
@@ -176,7 +185,7 @@ def load_main_data():
     gc = _get_gc()
     ws = gc.open_by_key(MAIN_SHEET_ID).worksheet(MAIN_TAB)
     rows = ws.get_all_values()
-    return rows[2:] if len(rows) > 2 else []
+    return rows[1:] if len(rows) > 1 else []  # fila 1 = header
 
 
 @st.cache_data(ttl=60)
@@ -239,13 +248,67 @@ def _gap_dot(val):
         return s
 
 
+def _to_num(val):
+    """'$9,146' / '9146.5' -> float; vacío o texto -> None."""
+    s = str(val).replace('$', '').replace(',', '').strip()
+    try:
+        return float(s)
+    except (ValueError, TypeError):
+        return None
+
+
+def show_resumen_ce(dashboard_key, depts, filtered, sorted_periods, periods_seen,
+                    incluye_hod=False):
+    """Evolución mensual del CE (USD) de las áreas del tablero, mes a mes."""
+    short = {p: periods_seen[p][1][:3] for p in sorted_periods}
+    totals = {d: {p: 0.0 for p in sorted_periods} for d in depts}
+    for r in filtered:
+        p, d, ce = _safe(r, C_PERIODO), _safe(r, C_DEPT), _to_num(_safe(r, C_CE))
+        if p in short and d in totals and ce is not None:
+            totals[d][p] += ce
+
+    fmt = lambda v: f'${v:,.0f}'
+    table = []
+    for d in depts:
+        row = {'Área': d.replace('Doppler - ', '')}
+        row.update({short[p]: fmt(totals[d][p]) for p in sorted_periods})
+        row['Total'] = fmt(sum(totals[d].values()))
+        table.append(row)
+
+    month_tot = [sum(totals[d][p] for d in depts) for p in sorted_periods]
+    if len(depts) > 1:
+        row = {'Área': 'TOTAL'}
+        row.update({short[p]: fmt(v) for p, v in zip(sorted_periods, month_tot)})
+        row['Total'] = fmt(sum(month_tot))
+        table.append(row)
+
+    var = {'Área': 'Var % vs mes anterior'}
+    for i, p in enumerate(sorted_periods):
+        prev = month_tot[i - 1] if i else 0
+        var[short[p]] = f'{month_tot[i] / prev - 1:+.1%}' if prev else ''
+    var['Total'] = ''
+    table.append(var)
+
+    st.markdown('#### Evolución costo empresa (USD)')
+    st.dataframe(pd.DataFrame(table), hide_index=True, use_container_width=True)
+    if incluye_hod:
+        st.caption('Suma mensual de la columna CE por departamento (incluye HoD y Board).')
+    else:
+        st.caption('Suma mensual de la columna CE de las personas del área (no incluye HoD).')
+        st.divider()
+
+
 # ─── Dashboard ─────────────────────────────────────────────────────────────────
 
 def show_dashboard(dashboard_key, all_data, user_email):
     dash = DASHBOARDS[dashboard_key]
     depts = dash['depts']
 
+    resumen_only = dash.get('resumen_only', False)
+
     def keep(row):
+        if resumen_only:  # vista compañía: todos, como la solapa "Resumen CE por Depto"
+            return _safe(row, C_DEPT) in depts
         return _safe(row, C_DEPT) in depts and _safe(row, C_CODE) != 'HoD'
 
     filtered = [r for r in all_data if keep(r)]
@@ -269,6 +332,11 @@ def show_dashboard(dashboard_key, all_data, user_email):
 
     if not sorted_periods:
         st.info('No hay datos disponibles para este tablero.')
+        return
+
+    show_resumen_ce(dashboard_key, depts, filtered, sorted_periods, periods_seen,
+                    incluye_hod=resumen_only)
+    if resumen_only:
         return
 
     comentarios = load_comentarios()
